@@ -48,8 +48,7 @@ class TimerService : Service() {
                 chime?.release(); chime = null
                 TimerStore.error = null
                 timer.start(id, SystemClock.elapsedRealtime())
-                voice.speak("${presetLabel(id)}. ${timer.duration / 60000} minučių. " +
-                    if (timer.interval == 60000L) "Pranešimai kas minutę. Pradėta." else "Pranešimai kas penkias minutes. Pradėta.")
+                voice.speak("${presetLabel(id)}. Pradėta.")
             }
             "pause" -> {
                 if (timer.phase != "running") return START_STICKY
@@ -82,7 +81,7 @@ class TimerService : Service() {
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "masazas:countdown").apply {
                 setReferenceCounted(false)
-                acquire(3_660_000L)
+                acquire(5_460_000L)
             }
     }
     private fun releaseLock() { if (wakeLock?.isHeld == true) wakeLock?.release(); wakeLock = null }

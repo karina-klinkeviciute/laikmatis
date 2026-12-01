@@ -3,7 +3,7 @@ package lt.masazas.masazo_laikmatis
 /** Monotonic clock only: changing the phone's wall clock cannot change a massage. */
 class Timeline {
     var phase = "idle"
-    var id = "left_one"
+    var id = "m30_i1"
     var duration = 1_800_000L
     var interval = 60_000L
     var deadline = 0L
@@ -13,8 +13,8 @@ class Timeline {
     fun start(preset: String, now: Long) {
         require(preset in PRESETS)
         id = preset
-        duration = if (preset.startsWith("left")) 1_800_000L else 3_600_000L
-        interval = if (preset.endsWith("one")) 60_000L else 300_000L
+        duration = presetMinutes(preset) * 60_000L
+        interval = presetInterval(preset) * 60_000L
         deadline = now + duration
         pausedRemaining = duration
         announced = 0
@@ -46,7 +46,7 @@ class Timeline {
         announced = boundary
         return left
     }
-    companion object { val PRESETS = setOf("left_one", "left_two", "right_one", "right_two") }
+    companion object { val PRESETS = listOf(1, 5).flatMap { interval -> listOf(30, 45, 60, 90).map { "m${it}_i$interval" } }.toSet() }
 }
 
 fun minutePhrase(minutes: Long): String {
@@ -59,7 +59,13 @@ fun minutePhrase(minutes: Long): String {
 }
 
 fun presetLabel(id: String): String {
-    val side = if (id.startsWith("left")) "Kairė" else "Dešinė"
-    val name = if (id.endsWith("one")) "masažas vienas" else "masažas du"
-    return "$side pusė, $name"
+    return "${presetMinutes(id)} minučių, " + if (presetInterval(id) == 1) "pranešimai kas minutę" else "pranešimai kas 5 minutes"
 }
+
+fun canonicalPreset(id: String): String = when (id) {
+    "left_one" -> "m30_i1"; "left_two" -> "m30_i5"
+    "right_one" -> "m60_i1"; "right_two" -> "m60_i5"
+    else -> id
+}
+fun presetMinutes(id: String): Int = canonicalPreset(id).substringAfter("m").substringBefore("_").toInt()
+fun presetInterval(id: String): Int = canonicalPreset(id).substringAfter("_i").toInt()

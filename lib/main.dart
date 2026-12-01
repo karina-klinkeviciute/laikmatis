@@ -253,31 +253,47 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 640),
             child: ListView(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.all(16),
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const ExcludeSemantics(
-                      child: Icon(Icons.spa_outlined, size: 30),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Semantics(
-                        header: true,
-                        child: Text(
-                          'Masažo laikmatis',
-                          style: Theme.of(context).textTheme.headlineLarge,
+                    for (final interval in [1, 5]) ...[
+                      if (interval == 5) const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Semantics(
+                              header: true,
+                              child: Text(
+                                interval == 1 ? 'Kas 1 min.' : 'Kas 5 min.',
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            for (final massage in massages.where(
+                              (m) => m.interval == interval,
+                            ))
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: _MassageCard(
+                                  key: ValueKey(massage.id),
+                                  massage: massage,
+                                  selected: _selected.id == massage.id,
+                                  onTap: !active && enabled
+                                      ? () => _select(massage)
+                                      : null,
+                                ),
+                              ),
+                          ],
                         ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
-                const SizedBox(height: 10),
-                Text(
-                  'Jūsų laikas ramybei',
-                  style: Theme.of(context).textTheme.bodyLarge,
-                ),
-                const SizedBox(height: 28),
+                const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.all(24),
                   decoration: BoxDecoration(
@@ -312,7 +328,7 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
                         ),
                       ),
                       Text(
-                        '${_selected.side} pusė · ${_selected.name}',
+                        _selected.label,
                         textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.bodyLarge,
                       ),
@@ -377,29 +393,6 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
                   ),
                 ),
                 const SizedBox(height: 28),
-                for (final side in ['Kairė', 'Dešinė']) ...[
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      '$side pusė',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  for (final massage in massages.where((m) => m.side == side))
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: _MassageCard(
-                        key: ValueKey(massage.id),
-                        massage: massage,
-                        selected: _selected.id == massage.id,
-                        onTap: !active && enabled
-                            ? () => _select(massage)
-                            : null,
-                      ),
-                    ),
-                  const SizedBox(height: 12),
-                ],
                 OutlinedButton.icon(
                   onPressed: enabled ? _listen : null,
                   icon: Icon(_listening ? Icons.hearing : Icons.mic_none),
@@ -407,7 +400,7 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
                 ),
                 const SizedBox(height: 12),
                 const Text(
-                  'Paspauskite „Kalbėti“ ir sakykite: „Kairė pusė, masažas vienas“, '
+                  'Paspauskite „Kalbėti“ ir sakykite: „Kairėje 45 minutės“ arba „90 minučių kas 5 minutes“, '
                   '„Pradėti“, „Pristabdyti“, „Tęsti“, „Sustabdyti“ arba „Kiek liko laiko?“',
                   style: TextStyle(fontSize: 16, height: 1.5),
                 ),
@@ -496,7 +489,7 @@ class _MassageCard extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 18),
             child: Row(
               children: [
                 Expanded(
@@ -512,13 +505,13 @@ class _MassageCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        '${massage.minutes} min. · ${massage.interval} min. intervalas',
+                        massage.interval == 1 ? 'Kas minutę' : 'Kas 5 min.',
                         style: const TextStyle(fontSize: 17),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 4),
                 Icon(
                   selected ? Icons.check_circle : Icons.radio_button_unchecked,
                   color: const Color(0xff244d43),

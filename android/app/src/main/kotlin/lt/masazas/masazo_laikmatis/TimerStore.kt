@@ -13,10 +13,10 @@ object TimerStore {
         loaded = true
         val prefs = context.getSharedPreferences("timer", Context.MODE_PRIVATE)
         val boot = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
-        timer.id = prefs.getString("id", "left_one") ?: "left_one"
-        if (timer.id !in Timeline.PRESETS) timer.id = "left_one"
-        timer.duration = if (timer.id.startsWith("left")) 1_800_000L else 3_600_000L
-        timer.interval = if (timer.id.endsWith("one")) 60_000L else 300_000L
+        timer.id = canonicalPreset(prefs.getString("id", "m30_i1") ?: "m30_i1")
+        if (timer.id !in Timeline.PRESETS) timer.id = "m30_i1"
+        timer.duration = presetMinutes(timer.id) * 60_000L
+        timer.interval = presetInterval(timer.id) * 60_000L
         timer.phase = prefs.getString("phase", "idle") ?: "idle"
         timer.deadline = prefs.getLong("deadline", 0)
         timer.pausedRemaining = prefs.getLong("paused", timer.duration)

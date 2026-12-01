@@ -35,8 +35,14 @@ func minutePhrase(_ minutes: Int) -> String {
     return "Liko \(minutes) \(noun)"
 }
 
+let massagePresets = [1, 5].flatMap { interval in [30, 45, 60, 90].map { "m\($0)_i\(interval)" } }
+func canonicalPreset(_ id: String) -> String {
+    ["left_one": "m30_i1", "left_two": "m30_i5", "right_one": "m60_i1", "right_two": "m60_i5"][id] ?? id
+}
+func presetMinutes(_ id: String) -> Int { Int(canonicalPreset(id).dropFirst().split(separator: "_")[0]) ?? 30 }
+func presetInterval(_ id: String) -> Int { canonicalPreset(id).hasSuffix("i1") ? 1 : 5 }
 func presetLabel(_ id: String) -> String {
-    "\(id.hasPrefix("left") ? "Kairė" : "Dešinė") pusė, masažas \(id.hasSuffix("one") ? "vienas" : "du")"
+    "\(presetMinutes(id)) minučių, " + (presetInterval(id) == 1 ? "pranešimai kas minutę" : "pranešimai kas 5 minutes")
 }
 
 /// Background playback owns the timeline. No iOS background Timer is required.
@@ -65,10 +71,9 @@ final class AudioGuideBuilder {
         pending = completion
         Task { @MainActor in
             do {
-                let duration = id.hasPrefix("left") ? 1800 : 3600
-                let interval = id.hasSuffix("one") ? 60 : 300
-                var phrases: [(Double, String)] = [(0, "\(presetLabel(id)). \(duration / 60) minučių. " +
-                    (interval == 60 ? "Pranešimai kas minutę. Pradėta." : "Pranešimai kas penkias minutes. Pradėta."))]
+                let duration = presetMinutes(id) * 60
+                let interval = presetInterval(id) * 60
+                var phrases: [(Double, String)] = [(0, "\(presetLabel(id)). Pradėta.")]
                 for seconds in stride(from: interval, to: duration, by: interval) {
                     phrases.append((Double(seconds), minutePhrase((duration - seconds) / 60)))
                 }
@@ -149,4 +154,3 @@ final class AudioGuideBuilder {
         return url
     }
 }
-

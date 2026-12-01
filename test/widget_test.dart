@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
+import 'dart:convert';
 import 'package:masazo_laikmatis/main.dart';
 import 'package:masazo_laikmatis/model.dart';
 import 'package:masazo_laikmatis/platform_bridge.dart';
@@ -9,7 +10,7 @@ class FakeBridge implements TimerBridge {
   TimerSnapshot state = const TimerSnapshot();
   final commands = <String>[];
   String words = '';
-  String id = 'left_one';
+  String id = 'm30_i1';
   @override
   Future<TimerSnapshot> snapshot() async => state;
   @override
@@ -27,7 +28,7 @@ class FakeBridge implements TimerBridge {
     state = TimerSnapshot(
       phase: phase,
       id: id,
-      remainingMs: id.startsWith('right') ? 3600000 : 1800000,
+      remainingMs: massages.firstWhere((m) => m.id == id).minutes * 60000,
     );
   }
 }
@@ -47,13 +48,10 @@ void main() {
   test(
     'Lithuanian voice commands accept inflections and reject ambiguous choices',
     () {
+      expect(parseVoiceCommand('Dešinėje 90 minučių')?.massage?.id, 'm90_i5');
       expect(
-        parseVoiceCommand('Dešinė pusė, masažas du')?.massage?.id,
-        'right_two',
-      );
-      expect(
-        parseVoiceCommand('Pasirink kairės pusės pirmą masažą')?.massage?.id,
-        'left_one',
+        parseVoiceCommand('Pasirink kairėje trisdešimt minučių')?.massage?.id,
+        'm30_i1',
       );
       expect(parseVoiceCommand('Pradėti')?.action, VoiceAction.start);
       expect(parseVoiceCommand('Pristabdyti')?.action, VoiceAction.pause);
@@ -63,8 +61,8 @@ void main() {
         parseVoiceCommand('Kiek liko laiko?')?.action,
         VoiceAction.remaining,
       );
-      expect(parseVoiceCommand('Kairė ir dešinė pusė, masažas du'), isNull);
-      expect(parseVoiceCommand('Kairė pusė, masažas vienas arba du'), isNull);
+      expect(parseVoiceCommand('Kairė ir dešinė pusė, 30 minučių'), isNull);
+      expect(parseVoiceCommand('Kairė pusė, 30 arba 45 minučių'), isNull);
       expect(parseVoiceCommand('Nepradėk'), isNull);
     },
   );
@@ -72,10 +70,35 @@ void main() {
     expect(clockText(1), '00:01');
     expect(clockText(59999), '01:00');
     expect(clockText(3600000), '60:00');
+    expect(clockText(5400000), '90:00');
     expect(clockText(-1), '00:00');
     expect(minutePhrase(11), 'Liko 11 minučių');
     expect(minutePhrase(21), 'Liko 21 minutė');
   });
+  test(
+    'Every new choice and remaining minute has a bundled Lithuanian recording',
+    () async {
+      final phrases =
+          jsonDecode(await rootBundle.loadString('assets/voice/phrases.json'))
+              as Map<String, dynamic>;
+      for (final massage in massages) {
+        expect(phrases.containsKey('${massage.label}. Pradėta.'), isTrue);
+        expect(
+          phrases.containsKey(
+            'Pasirinkta. ${massage.label}. Sakykite pradėti.',
+          ),
+          isTrue,
+        );
+      }
+      for (var minute = 1; minute <= 90; minute++) {
+        final file = phrases[minutePhrase(minute)] as String;
+        expect(
+          (await rootBundle.load('assets/voice/$file')).lengthInBytes,
+          greaterThan(1000),
+        );
+      }
+    },
+  );
   testWidgets(
     'Choose, start, pause, resume, stop and retain the selected preset',
     (tester) async {
@@ -83,17 +106,17 @@ void main() {
       await tester.pumpWidget(MassageApp(bridge: bridge));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('right_two')),
+        find.byKey(const ValueKey('m90_i5')),
         250,
       );
-      await tester.tap(find.byKey(const ValueKey('right_two')));
+      await tester.tap(find.byKey(const ValueKey('m90_i5')));
       await tester.pumpAndSettle();
-      await tester.drag(find.byType(ListView), const Offset(0, 3000));
+      await tester.scrollUntilVisible(find.text('Pradėti'), 150);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Pradėti'));
       await tester.pumpAndSettle();
-      expect(bridge.id, 'right_two');
-      expect(find.text('60:00'), findsOneWidget);
+      expect(bridge.id, 'm90_i5');
+      expect(find.text('90:00'), findsOneWidget);
       await tester.tap(find.text('Pristabdyti'));
       await tester.pumpAndSettle();
       expect(find.text('Pristabdyta'), findsOneWidget);
@@ -107,7 +130,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
-  testWidgets('All four choices have full accessible labels', (tester) async {
+  testWidgets('All eight choices have full accessible labels', (tester) async {
     final handle = tester.ensureSemantics();
     await tester.pumpWidget(MassageApp(bridge: FakeBridge()));
     await tester.pumpAndSettle();
@@ -134,6 +157,36 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
+  testWidgets(
+    'Eight durations stay in two vertical columns without the old headings',
+    (tester) async {
+      await tester.pumpWidget(MassageApp(bridge: FakeBridge()));
+      await tester.pumpAndSettle();
+      expect(massages.length, 8);
+      expect(find.text('Masažo laikmatis'), findsNothing);
+      expect(find.text('Jūsų laikas ramybei'), findsNothing);
+      for (final minutes in [30, 45, 60, 90]) {
+        final left = find.byKey(
+          ValueKey(
+            'm$minutes'
+            '_i1',
+          ),
+        );
+        final right = find.byKey(
+          ValueKey(
+            'm$minutes'
+            '_i5',
+          ),
+        );
+        expect(
+          tester.getTopLeft(left).dx,
+          lessThan(tester.getTopLeft(right).dx),
+        );
+        expect(tester.getTopLeft(left).dy, tester.getTopLeft(right).dy);
+      }
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
   testWidgets('Phone preview', (tester) async {
     tester.view.physicalSize = const Size(430, 1360);
     tester.view.devicePixelRatio = 1;

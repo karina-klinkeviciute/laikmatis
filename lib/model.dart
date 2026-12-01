@@ -6,15 +6,19 @@ class Massage {
   final int minutes;
   final int interval;
   String get label =>
-      '$side pusė, $name, $minutes minučių, '
+      '$minutes minučių, '
       '${interval == 1 ? 'pranešimai kas minutę' : 'pranešimai kas 5 minutes'}';
 }
 
 const massages = [
-  Massage('left_one', 'Kairė', 'Masažas vienas', 30, 1),
-  Massage('left_two', 'Kairė', 'Masažas du', 30, 5),
-  Massage('right_one', 'Dešinė', 'Masažas vienas', 60, 1),
-  Massage('right_two', 'Dešinė', 'Masažas du', 60, 5),
+  Massage('m30_i1', 'Kairė', '30 min.', 30, 1),
+  Massage('m45_i1', 'Kairė', '45 min.', 45, 1),
+  Massage('m60_i1', 'Kairė', '60 min.', 60, 1),
+  Massage('m90_i1', 'Kairė', '90 min.', 90, 1),
+  Massage('m30_i5', 'Dešinė', '30 min.', 30, 5),
+  Massage('m45_i5', 'Dešinė', '45 min.', 45, 5),
+  Massage('m60_i5', 'Dešinė', '60 min.', 60, 5),
+  Massage('m90_i5', 'Dešinė', '90 min.', 90, 5),
 ];
 
 enum TimerPhase { idle, preparing, running, paused, finished }
@@ -22,7 +26,7 @@ enum TimerPhase { idle, preparing, running, paused, finished }
 class TimerSnapshot {
   const TimerSnapshot({
     this.phase = TimerPhase.idle,
-    this.id = 'left_one',
+    this.id = 'm30_i1',
     this.remainingMs = 1800000,
     this.error,
   });
@@ -39,7 +43,7 @@ class TimerSnapshot {
       (p) => p.name == map['phase'],
       orElse: () => TimerPhase.idle,
     ),
-    id: map['id'] as String? ?? 'left_one',
+    id: map['id'] as String? ?? 'm30_i1',
     remainingMs: (map['remainingMs'] as num?)?.toInt() ?? 1800000,
     error: map['error'] as String?,
   );
@@ -85,13 +89,33 @@ VoiceCommand? parseVoiceCommand(String input) {
   if (RegExp(r'\b(tesk|testi)\b').hasMatch(text)) {
     return const VoiceCommand(VoiceAction.resume);
   }
-  final left = text.contains('kaire');
-  final right = text.contains('desine');
-  final one = RegExp(r'\b(vienas|pirma|pirmas|pirmaji|1)\b').hasMatch(text);
-  final two = RegExp(r'\b(du|antra|antras|antraji|2)\b').hasMatch(text);
-  if (left != right && one != two) {
-    final massage = massages[(left ? 0 : 2) + (two ? 1 : 0)];
-    return VoiceCommand(VoiceAction.select, massage);
+  for (final entry in const {
+    'keturiasdesimt penkios': '45',
+    'keturiasdesimt penkiu': '45',
+    'trisdesimt': '30',
+    'sesiasdesimt': '60',
+    'devyniasdesimt': '90',
+  }.entries) {
+    text = text.replaceAll(entry.key, entry.value);
+  }
+  final durations = [
+    30,
+    45,
+    60,
+    90,
+  ].where((m) => RegExp('\\b$m\\b').hasMatch(text)).toList();
+  final one =
+      text.contains('kaire') ||
+      RegExp(r'\bkas (1|minute|minutę)\b').hasMatch(text);
+  final five =
+      text.contains('desine') || RegExp(r'\bkas (5|penkias)\b').hasMatch(text);
+  if (durations.length == 1 && one != five) {
+    return VoiceCommand(
+      VoiceAction.select,
+      massages.firstWhere(
+        (m) => m.minutes == durations.single && m.interval == (one ? 1 : 5),
+      ),
+    );
   }
   if (RegExp(r'^(pradeti|pradek)( masaza| laikmati)?$').hasMatch(text)) {
     return const VoiceCommand(VoiceAction.start);
@@ -111,7 +135,7 @@ String minutePhrase(int minutes) {
 }
 
 String clockText(int milliseconds) {
-  final seconds = (milliseconds.clamp(0, 3600000) / 1000).ceil();
+  final seconds = (milliseconds.clamp(0, 5400000) / 1000).ceil();
   return '${(seconds ~/ 60).toString().padLeft(2, '0')}:'
       '${(seconds % 60).toString().padLeft(2, '0')}';
 }

@@ -1,13 +1,8 @@
 # Masažo laikmatis
 
-„Flutter“ programėlė „Android“ ir „iPhone“ telefonams. Lietuviška sąsaja, 75 lietuviški garsiniai pranešimai, pabaigos melodija, „TalkBack“ ir „VoiceOver“ pritaikyti valdikliai.
+„Flutter“ programėlė „Android“ ir „iPhone“ telefonams. Lietuviška sąsaja, 121 lietuviškas garsinis pranešimas, pabaigos melodija, „TalkBack“ ir „VoiceOver“ pritaikyti valdikliai.
 
-| Pusė | Masažas | Trukmė | Pranešimai |
-|---|---|---|---|
-| Kairė | Vienas | 30 min. | Kas minutę |
-| Kairė | Du | 30 min. | Kas 5 minutes |
-| Dešinė | Vienas | 60 min. | Kas minutę |
-| Dešinė | Du | 60 min. | Kas 5 minutes |
+Ekrane yra dvi vertikalios skiltys. Kairėje — **30, 45, 60 ir 90 min.**, pranešimai **kas 1 min.** Dešinėje — tokie patys laikai, pranešimai **kas 5 min.** Viršutinių pavadinimų ir šūkio nėra.
 
 Pasirinkite masažą ir paspauskite **Pradėti**. Pirmas pranešimas apie likusį laiką skamba praėjus pasirinktam intervalui. Pabaigoje skamba trijų natų melodija ir „Masažas baigtas“. Galima pristabdyti, tęsti, sustabdyti ir paprašyti pasakyti likusį laiką. Vienu metu veikia viena sesija.
 
@@ -15,7 +10,7 @@ Pasirinkite masažą ir paspauskite **Pradėti**. Pirmas pranešimas apie likus�
 
 Paspauskite **Kalbėti** ir sakykite:
 
-- „Kairė pusė, masažas vienas“ arba „Dešinė pusė, masažas du“.
+- „Kairėje 45 minutės“ arba „90 minučių kas 5 minutes“.
 - „Pradėti“, „Pristabdyti“, „Tęsti“, „Sustabdyti“.
 - „Kiek liko laiko?“
 
@@ -80,8 +75,8 @@ flutter test
 ./gradlew :app:testDebugUnitTest
 ```
 
-„Flutter“ testai tikrina komandas, dviprasmiškų pasirinkimų atmetimą, keturių pasirinkimų prieinamumą, pradėjimą / pauzę / tęsimą / sustabdymą ir didelį tekstą siaurame ekrane. „Android“ testai tikrina visų intervalų ribas, vienkartinę pabaigą, pauzę, uždelstą patikrą ir lietuvišką gramatiką.
+„Flutter“ testai tikrina komandas, dviprasmiškų pasirinkimų atmetimą, aštuonių pasirinkimų prieinamumą, pradėjimą / pauzę / tęsimą / sustabdymą ir didelį tekstą siaurame ekrane. „Android“ testai tikrina visų intervalų ribas, vienkartinę pabaigą, pauzę, uždelstą patikrą ir lietuvišką gramatiką.
 
-**„iOS“ kodas šioje „Windows“ aplinkoje nesurinktas ir nevykdytas.** Būtinas surinkimas „Mac“ ir abiejų platformų tikrų telefonų bandymai: visas 30 / 60 min. seansas užrakintu ekranu, kita programėlė, ekrano skaitytuvas, Bluetooth, skambučiai, leidimų atmetimas, pabaigos melodija. „Android“ papildomai patikrinkite „Doze“.
+**„iOS“ kodas šioje „Windows“ aplinkoje nesurinktas ir nevykdytas.** Būtinas surinkimas „Mac“ ir abiejų platformų tikrų telefonų bandymai: visas 30 / 45 / 60 / 90 min. seansas užrakintu ekranu, kita programėlė, ekrano skaitytuvas, Bluetooth, skambučiai, leidimų atmetimas, pabaigos melodija. „Android“ papildomai patikrinkite „Doze“.
 
 Techninės nuorodos: [Android Doze](https://developer.android.com/training/monitoring-device-state/doze-standby), [Android foninės tarnybos](https://developer.android.com/develop/background-work/services/fgs/service-types), [Apple foninis garsas](https://developer.apple.com/documentation/AVFAudio/AVAudioSession/Category-swift.struct/playback).

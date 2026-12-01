@@ -5,7 +5,7 @@ import MediaPlayer
 
 final class MassageTimer: NSObject, AVAudioPlayerDelegate {
     private var phase = "idle"
-    private var id = "left_one"
+    private var id = "m30_i1"
     private var duration = 1800.0
     private var errorText: String?
     private var player: AVAudioPlayer?
@@ -56,7 +56,7 @@ final class MassageTimer: NSObject, AVAudioPlayerDelegate {
             case "snapshot": result(snapshot())
             case "start":
                 guard let preset = args["id"] as? String,
-                      ["left_one", "left_two", "right_one", "right_two"].contains(preset) else {
+                      massagePresets.contains(canonicalPreset(preset)) else {
                     throw MassageError.message("Nepasirinktas masažas.")
                 }
                 try start(preset); result(nil)
@@ -112,10 +112,10 @@ final class MassageTimer: NSObject, AVAudioPlayerDelegate {
             throw MassageError.message("Pirmiausia sustabdykite veikiantį laikmatį.")
         }
         announcement?.stop(); player?.stop(); player = nil
-        id = preset; duration = preset.hasPrefix("left") ? 1800 : 3600
+        id = canonicalPreset(preset); duration = Double(presetMinutes(id) * 60)
         errorText = nil
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        let directory = caches.appendingPathComponent("MassageGuides-regina-v1", isDirectory: true)
+        let directory = caches.appendingPathComponent("MassageGuides-regina-v2", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let destination = directory.appendingPathComponent("\(preset).m4a")
         if FileManager.default.fileExists(atPath: destination.path) {
@@ -227,14 +227,14 @@ final class MassageTimer: NSObject, AVAudioPlayerDelegate {
     private func restore() {
         guard let data = UserDefaults.standard.dictionary(forKey: "massage-session"),
               let preset = data["id"] as? String,
-              ["left_one", "left_two", "right_one", "right_two"].contains(preset),
+              massagePresets.contains(canonicalPreset(preset)),
               let path = data["url"] as? String, let position = data["position"] as? Double,
               let seconds = data["duration"] as? Double,
               FileManager.default.fileExists(atPath: path) else { return }
         do {
             player = try AVAudioPlayer(contentsOf: URL(fileURLWithPath: path))
             player?.delegate = self; player?.currentTime = position
-            id = preset; duration = seconds
+            id = canonicalPreset(preset); duration = seconds
             if data["phase"] as? String == "finished" { phase = "finished" }
             else {
                 phase = "paused"

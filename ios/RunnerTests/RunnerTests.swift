@@ -14,8 +14,8 @@ struct RunnerTests {
   }
 
   @Test func bundledCountdownRecordingsCoverEveryMinute() throws {
-    #expect(VoiceClips.phrases.count == 75)
-    for minute in 1...60 {
+    #expect(VoiceClips.phrases.count == 121)
+    for minute in 1...90 {
       let url = try VoiceClips.url(minutePhrase(minute))
       #expect(FileManager.default.fileExists(atPath: url.path))
     }
