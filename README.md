@@ -4,7 +4,7 @@
 
 Ekrane yra dvi vertikalios skiltys. Kairėje — **30, 45, 60 ir 90 min.**, pranešimai **kas 1 min.** Dešinėje — tokie patys laikai, pranešimai **kas 5 min.** Viršutinių pavadinimų ir šūkio nėra.
 
-Pasirinkite masažą ir paspauskite **Pradėti**. Pirmas pranešimas apie likusį laiką skamba praėjus pasirinktam intervalui. Pabaigoje skamba trijų natų melodija ir „Masažas baigtas“. Galima pristabdyti, tęsti, sustabdyti ir paprašyti pasakyti likusį laiką. Vienu metu veikia viena sesija.
+Paspauskite norimo laiko mygtuką: masažas pradedamas iškart ir atidaromas atskiras eigos ekranas su **Pristabdyti / Tęsti** bei **Sustabdyti** mygtukais. Sustabdžius grįžtama į laikų pasirinkimą. Pirmas pranešimas apie likusį laiką skamba praėjus pasirinktam intervalui. Pabaigoje skamba trijų natų melodija ir „Masažas baigtas“. Galima pristabdyti, tęsti, sustabdyti ir paprašyti pasakyti likusį laiką. Vienu metu veikia viena sesija.
 
 ## Valdymas balsu
 
@@ -14,7 +14,7 @@ Paspauskite **Kalbėti** ir sakykite:
 - „Pradėti“, „Pristabdyti“, „Tęsti“, „Sustabdyti“.
 - „Kiek liko laiko?“
 
-Masažo pasirinkimas balsu jo automatiškai nepradeda: po pasirinkimo sakykite „Pradėti“. Mikrofonas įjungiamas tik klausantis komandos. Nuolatinio klausymosi bei pažadinimo žodžio nėra. „Kalbėti“ naudojama atidarius programėlę; užrakintame ekrane pasiekiami sistemos laikmačio / garso valdikliai.
+Pasakius laiką ir intervalą masažas taip pat pradedamas iškart. Mikrofonas įjungiamas tik klausantis komandos. Nuolatinio klausymosi bei pažadinimo žodžio nėra. „Kalbėti“ naudojama atidarius programėlę; užrakintame ekrane pasiekiami sistemos laikmačio / garso valdikliai.
 
 Kalbą atpažįsta telefono paslaugos. Joms gali reikėti interneto ir jos gali apdoroti balsą paslaugos teikėjo serveriuose. **Lietuviškų komandų palaikymas priklauso nuo konkretaus telefono, sistemos ir kalbos paslaugų.** Jei lietuvių kalba nepalaikoma, programėlė tai paaiškina; lieka mygtukai ir ekrano skaitytuvas.
 

@@ -11,6 +11,8 @@ class FakeBridge implements TimerBridge {
   final commands = <String>[];
   String words = '';
   String id = 'm30_i1';
+  bool failStart = false;
+  bool delayedStart = false;
   @override
   Future<TimerSnapshot> snapshot() async => state;
   @override
@@ -18,7 +20,14 @@ class FakeBridge implements TimerBridge {
   @override
   Future<void> command(String name, [Map<String, Object?>? arguments]) async {
     commands.add(name);
+    if (name == 'start' && failStart) {
+      throw PlatformException(
+        code: 'start',
+        message: 'Laikmačio paleisti nepavyko.',
+      );
+    }
     if (name == 'start') id = arguments!['id']! as String;
+    if (name == 'start' && delayedStart) return;
     final phase = switch (name) {
       'start' || 'resume' => TimerPhase.running,
       'pause' => TimerPhase.paused,
@@ -111,11 +120,9 @@ void main() {
       );
       await tester.tap(find.byKey(const ValueKey('m90_i5')));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Pradėti'), 150);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Pradėti'));
-      await tester.pumpAndSettle();
       expect(bridge.id, 'm90_i5');
+      expect(find.byKey(const ValueKey('choices_screen')), findsNothing);
+      expect(find.byKey(const ValueKey('session_screen')), findsOneWidget);
       expect(find.text('90:00'), findsOneWidget);
       await tester.tap(find.text('Pristabdyti'));
       await tester.pumpAndSettle();
@@ -125,7 +132,9 @@ void main() {
       expect(find.text('Masažas vyksta'), findsOneWidget);
       await tester.tap(find.text('Sustabdyti'));
       await tester.pumpAndSettle();
-      expect(find.text('Pradėti'), findsOneWidget);
+      expect(find.byKey(const ValueKey('choices_screen')), findsOneWidget);
+      expect(find.byKey(const ValueKey('session_screen')), findsNothing);
+      expect(find.text('Pradėti'), findsNothing);
       expect(bridge.commands, ['start', 'pause', 'resume', 'stop']);
       await tester.pumpWidget(const SizedBox());
     },
@@ -187,6 +196,86 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+  testWidgets('Start failure returns to choices and explains the error', (
+    tester,
+  ) async {
+    final bridge = FakeBridge()..failStart = true;
+    await tester.pumpWidget(MassageApp(bridge: bridge));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('m30_i1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('choices_screen')), findsOneWidget);
+    expect(find.text('Laikmačio paleisti nepavyko.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+  testWidgets(
+    'Delayed native start opens the session immediately and prevents a second start',
+    (tester) async {
+      final bridge = FakeBridge()..delayedStart = true;
+      await tester.pumpWidget(MassageApp(bridge: bridge));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('m45_i1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('session_screen')), findsOneWidget);
+      expect(find.text('45:00'), findsOneWidget);
+      expect(bridge.commands, ['start']);
+      bridge.state = const TimerSnapshot(
+        phase: TimerPhase.running,
+        id: 'm45_i1',
+        remainingMs: 2699000,
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.text('Masažas vyksta'), findsOneWidget);
+      await tester.tap(find.text('Sustabdyti'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('choices_screen')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
+    'An existing session reopens on the timer screen and completion can be dismissed',
+    (tester) async {
+      final bridge = FakeBridge()
+        ..state = const TimerSnapshot(
+          phase: TimerPhase.paused,
+          id: 'm60_i5',
+          remainingMs: 120000,
+        );
+      await tester.pumpWidget(MassageApp(bridge: bridge));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('session_screen')), findsOneWidget);
+      expect(find.text('Tęsti'), findsOneWidget);
+      bridge.state = const TimerSnapshot(
+        phase: TimerPhase.finished,
+        id: 'm60_i5',
+        remainingMs: 0,
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Grįžti į pasirinkimus'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.byKey(const ValueKey('choices_screen')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets('Active phone preview', (tester) async {
+    tester.view.physicalSize = const Size(430, 960);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MassageApp(bridge: FakeBridge()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('m30_i1')));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/session.png'),
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('Phone preview', (tester) async {
     tester.view.physicalSize = const Size(430, 1360);
     tester.view.devicePixelRatio = 1;

@@ -68,6 +68,9 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
   bool _available = true;
   String? _message;
   String? _dismissedError;
+  bool _pendingStart = false;
+  bool _finishedDismissed = false;
+  Timer? _startDeadline;
 
   @override
   void initState() {
@@ -85,6 +88,7 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     _poller?.cancel();
+    _startDeadline?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -97,7 +101,15 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() {
         _snapshot = next;
-        if (next.active || next.phase == TimerPhase.finished) {
+        if (next.active) {
+          _pendingStart = false;
+          _finishedDismissed = false;
+          _startDeadline?.cancel();
+        }
+        if (next.active ||
+            (next.phase == TimerPhase.finished &&
+                !_pendingStart &&
+                !_finishedDismissed)) {
           _selected = massages.firstWhere(
             (m) => m.id == next.id,
             orElse: () => massages.first,
@@ -125,8 +137,8 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _run(String command, [Map<String, Object?>? arguments]) async {
-    if (_busy) return;
+  Future<bool> _run(String command, [Map<String, Object?>? arguments]) async {
+    if (_busy) return false;
     setState(() {
       _busy = true;
       _message = null;
@@ -134,6 +146,7 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
     try {
       await widget.bridge.command(command, arguments);
       await _refresh();
+      return true;
     } on PlatformException catch (e) {
       if (mounted) {
         setState(() {
@@ -153,17 +166,44 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
         });
       }
     }
+    return false;
   }
 
-  Future<void> _select(Massage massage) async {
-    if (_snapshot.active || _busy) return;
+  Future<void> _start([Massage? massage]) async {
+    if (_busy || _pendingStart || _snapshot.active) return;
     setState(() {
-      _selected = massage;
+      if (massage != null) _selected = massage;
+      _pendingStart = true;
+      _finishedDismissed = true;
     });
-    // TalkBack / VoiceOver announces the selection; do not duplicate it with TTS.
+    final success = await _run('start', {'id': _selected.id});
+    if (!mounted) return;
+    if (!success) {
+      setState(() {
+        _pendingStart = false;
+      });
+    } else if (_pendingStart) {
+      _startDeadline = Timer(const Duration(seconds: 15), () {
+        if (mounted && _pendingStart) {
+          setState(() {
+            _pendingStart = false;
+            _message = 'Laikmatis neatsiliepia. Bandykite dar kartą.';
+          });
+        }
+      });
+    }
   }
 
-  Future<void> _start() => _run('start', {'id': _selected.id});
+  Future<void> _stop() async {
+    if (_busy) return;
+    if (_snapshot.phase == TimerPhase.finished) {
+      setState(() {
+        _finishedDismissed = true;
+      });
+      return;
+    }
+    await _run('stop');
+  }
 
   Future<void> _listen() async {
     if (_busy || _listening) return;
@@ -194,11 +234,7 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
               'text': 'Prieš keisdami masažą sustabdykite laikmatį.',
             });
           } else {
-            await _select(command.massage!);
-            await _run('speak', {
-              'text':
-                  'Pasirinkta. ${command.massage!.label}. Sakykite pradėti.',
-            });
+            await _start(command.massage!);
           }
         case VoiceAction.start:
           if (!_snapshot.active) await _start();
@@ -207,7 +243,9 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
         case VoiceAction.resume:
           if (_snapshot.phase == TimerPhase.paused) await _run('resume');
         case VoiceAction.stop:
-          if (_snapshot.active) await _run('stop');
+          if (_snapshot.active || _snapshot.phase == TimerPhase.finished) {
+            await _stop();
+          }
         case VoiceAction.remaining:
           await _run('remaining');
       }
@@ -240,250 +278,246 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
     TimerPhase.finished => 'Masažas baigtas',
   };
 
+  bool get _showSession =>
+      _pendingStart ||
+      _snapshot.active ||
+      (_snapshot.phase == TimerPhase.finished && !_finishedDismissed);
+
   @override
   Widget build(BuildContext context) {
     final enabled = !_busy && !_listening && _available;
-    final active = _snapshot.active;
-    final remaining = active || _snapshot.phase == TimerPhase.finished
-        ? _snapshot.remainingMs
-        : _selected.minutes * 60000;
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (final interval in [1, 5]) ...[
-                      if (interval == 5) const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Semantics(
-                              header: true,
-                              child: Text(
-                                interval == 1 ? 'Kas 1 min.' : 'Kas 5 min.',
-                                textAlign: TextAlign.center,
-                                style: Theme.of(context).textTheme.titleLarge,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            for (final massage in massages.where(
-                              (m) => m.interval == interval,
-                            ))
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 12),
-                                child: _MassageCard(
-                                  key: ValueKey(massage.id),
-                                  massage: massage,
-                                  selected: _selected.id == massage.id,
-                                  onTap: !active && enabled
-                                      ? () => _select(massage)
-                                      : null,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    color: const Color(0xffe1e9df),
-                    borderRadius: BorderRadius.circular(28),
+    return PopScope(
+      canPop: !_showSession,
+      child: Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: Semantics(
+                scopesRoute: true,
+                explicitChildNodes: true,
+                namesRoute: true,
+                label: _showSession ? 'Masažo eiga' : 'Laiko pasirinkimas',
+                child: ListView(
+                  key: ValueKey(
+                    _showSession ? 'session_screen' : 'choices_screen',
                   ),
-                  child: Column(
-                    children: [
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    if (_message != null) ...[
+                      const SizedBox(height: 16),
                       Semantics(
                         liveRegion: true,
-                        child: Text(
-                          _status,
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Semantics(
-                        label: 'Likęs laikas',
-                        value: clockText(remaining),
-                        child: ExcludeSemantics(
-                          child: FittedBox(
-                            child: Text(
-                              clockText(remaining),
-                              style: const TextStyle(
-                                fontSize: 76,
-                                fontWeight: FontWeight.w500,
-                                fontFeatures: [FontFeature.tabularFigures()],
+                        child: Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: const Color(0xffffedc8),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _message!,
+                                style: const TextStyle(
+                                  fontSize: 17,
+                                  color: Color(0xff493300),
+                                ),
                               ),
-                            ),
+                              TextButton(
+                                onPressed: () => setState(() {
+                                  _dismissedError = _snapshot.error;
+                                  _message = null;
+                                }),
+                                child: const Text('Uždaryti pranešimą'),
+                              ),
+                            ],
                           ),
-                        ),
-                      ),
-                      Text(
-                        _selected.label,
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodyLarge,
-                      ),
-                      const SizedBox(height: 20),
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton.icon(
-                          onPressed:
-                              !enabled ||
-                                  _snapshot.phase == TimerPhase.preparing
-                              ? null
-                              : () {
-                                  if (_snapshot.phase == TimerPhase.running) {
-                                    _run('pause');
-                                  } else if (_snapshot.phase ==
-                                      TimerPhase.paused) {
-                                    _run('resume');
-                                  } else {
-                                    _start();
-                                  }
-                                },
-                          icon: Icon(
-                            _snapshot.phase == TimerPhase.running
-                                ? Icons.pause
-                                : Icons.play_arrow,
-                          ),
-                          label: Text(
-                            _snapshot.phase == TimerPhase.running
-                                ? 'Pristabdyti'
-                                : _snapshot.phase == TimerPhase.paused
-                                ? 'Tęsti'
-                                : 'Pradėti',
-                          ),
-                        ),
-                      ),
-                      if (active) ...[
-                        const SizedBox(height: 12),
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton(
-                            onPressed: enabled ? () => _run('stop') : null,
-                            child: Text(
-                              _snapshot.phase == TimerPhase.preparing
-                                  ? 'Atšaukti'
-                                  : 'Sustabdyti',
-                            ),
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 12),
-                      TextButton(
-                        onPressed: enabled ? () => _run('remaining') : null,
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(64, 52),
-                        ),
-                        child: const Text(
-                          'Pasakyti likusį laiką',
-                          style: TextStyle(fontSize: 18),
                         ),
                       ),
                     ],
-                  ),
-                ),
-                const SizedBox(height: 28),
-                OutlinedButton.icon(
-                  onPressed: enabled ? _listen : null,
-                  icon: Icon(_listening ? Icons.hearing : Icons.mic_none),
-                  label: Text(_listening ? 'Klausau…' : 'Kalbėti'),
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Paspauskite „Kalbėti“ ir sakykite: „Kairėje 45 minutės“ arba „90 minučių kas 5 minutes“, '
-                  '„Pradėti“, „Pristabdyti“, „Tęsti“, „Sustabdyti“ arba „Kiek liko laiko?“',
-                  style: TextStyle(fontSize: 16, height: 1.5),
-                ),
-                if (_message != null) ...[
-                  const SizedBox(height: 16),
-                  Semantics(
-                    liveRegion: true,
-                    child: Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: const Color(0xffffedc8),
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Column(
+                    if (_showSession)
+                      ..._sessionWidgets(context, enabled)
+                    else ...[
+                      Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            _message!,
-                            style: const TextStyle(
-                              fontSize: 17,
-                              color: Color(0xff493300),
+                          for (final interval in [1, 5]) ...[
+                            if (interval == 5) const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Semantics(
+                                    header: true,
+                                    child: Text(
+                                      interval == 1
+                                          ? 'Kas 1 min.'
+                                          : 'Kas 5 min.',
+                                      textAlign: TextAlign.center,
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.titleLarge,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  for (final massage in massages.where(
+                                    (m) => m.interval == interval,
+                                  ))
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                        bottom: 12,
+                                      ),
+                                      child: _MassageCard(
+                                        key: ValueKey(massage.id),
+                                        massage: massage,
+                                        onTap: enabled
+                                            ? () => _start(massage)
+                                            : null,
+                                      ),
+                                    ),
+                                ],
+                              ),
                             ),
-                          ),
-                          TextButton(
-                            onPressed: () => setState(() {
-                              _dismissedError = _snapshot.error;
-                              _message = null;
-                            }),
-                            child: const Text('Uždaryti pranešimą'),
-                          ),
-                          if (_message!.contains('bals') ||
-                              _message!.contains('kalb'))
-                            TextButton(
-                              onPressed: () => _run('voiceSettings'),
-                              child: const Text('Balso nustatymai'),
-                            ),
+                          ],
                         ],
                       ),
+                    ],
+                    const SizedBox(height: 20),
+                    OutlinedButton.icon(
+                      onPressed: enabled && !_pendingStart ? _listen : null,
+                      icon: Icon(_listening ? Icons.hearing : Icons.mic_none),
+                      label: Text(_listening ? 'Klausau…' : 'Kalbėti'),
                     ),
-                  ),
-                ],
-                const SizedBox(height: 24),
-                const Text(
-                  'Garsui patikrinti prieš masažą paspauskite „Pasakyti likusį laiką“. '
-                  'Balso komandoms klausomasi tik paspaudus „Kalbėti“.',
-                  style: TextStyle(fontSize: 15, height: 1.5),
+                    const SizedBox(height: 12),
+                    Text(
+                      _showSession
+                          ? 'Sakykite „Pristabdyti“, „Tęsti“, „Sustabdyti“ arba „Kiek liko laiko?“'
+                          : 'Paspauskite laiką ir masažas prasidės. Arba paspauskite „Kalbėti“ ir sakykite „Kairėje 45 minutės“ arba „90 minučių kas 5 minutes“.',
+                      style: const TextStyle(fontSize: 16, height: 1.5),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
       ),
     );
   }
+
+  List<Widget> _sessionWidgets(BuildContext context, bool enabled) {
+    final preparing = _pendingStart || _snapshot.phase == TimerPhase.preparing;
+    final finished = _snapshot.phase == TimerPhase.finished && !_pendingStart;
+    final remaining = _pendingStart
+        ? _selected.minutes * 60000
+        : _snapshot.remainingMs;
+    return [
+      Container(
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: const Color(0xffe1e9df),
+          borderRadius: BorderRadius.circular(28),
+        ),
+        child: Column(
+          children: [
+            Semantics(
+              header: true,
+              liveRegion: true,
+              child: Text(
+                preparing ? 'Ruošiami balsiniai pranešimai…' : _status,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Semantics(
+              label: 'Likęs laikas',
+              value: clockText(remaining),
+              child: ExcludeSemantics(
+                child: FittedBox(
+                  child: Text(
+                    clockText(remaining),
+                    style: const TextStyle(
+                      fontSize: 76,
+                      fontWeight: FontWeight.w500,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              _selected.label,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyLarge,
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 24),
+      if (!finished) ...[
+        FilledButton.icon(
+          onPressed: enabled && !preparing
+              ? () => _run(
+                  _snapshot.phase == TimerPhase.paused ? 'resume' : 'pause',
+                )
+              : null,
+          icon: Icon(
+            _snapshot.phase == TimerPhase.paused
+                ? Icons.play_arrow
+                : Icons.pause,
+          ),
+          label: Text(
+            _snapshot.phase == TimerPhase.paused ? 'Tęsti' : 'Pristabdyti',
+          ),
+        ),
+        const SizedBox(height: 12),
+      ],
+      OutlinedButton.icon(
+        onPressed: enabled && !_pendingStart ? _stop : null,
+        icon: Icon(finished ? Icons.arrow_back : Icons.stop),
+        label: Text(
+          finished
+              ? 'Grįžti į pasirinkimus'
+              : preparing
+              ? 'Atšaukti'
+              : 'Sustabdyti',
+        ),
+      ),
+      if (!preparing && !finished) ...[
+        const SizedBox(height: 12),
+        TextButton(
+          onPressed: enabled ? () => _run('remaining') : null,
+          style: TextButton.styleFrom(minimumSize: const Size(64, 56)),
+          child: const Text(
+            'Pasakyti likusį laiką',
+            style: TextStyle(fontSize: 18),
+          ),
+        ),
+      ],
+    ];
+  }
 }
 
 class _MassageCard extends StatelessWidget {
-  const _MassageCard({
-    super.key,
-    required this.massage,
-    required this.selected,
-    this.onTap,
-  });
+  const _MassageCard({super.key, required this.massage, this.onTap});
   final Massage massage;
-  final bool selected;
   final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) => Semantics(
     label: massage.label,
-    selected: selected,
-    inMutuallyExclusiveGroup: true,
+    hint: 'Pradėti masažą',
     button: true,
     enabled: onTap != null,
     onTap: onTap,
     child: ExcludeSemantics(
       child: Material(
-        color: selected ? const Color(0xffe1e9df) : Colors.white,
+        color: Colors.white,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
-          side: BorderSide(
-            color: selected ? const Color(0xff244d43) : const Color(0xffcbcfc8),
-            width: selected ? 2 : 1,
-          ),
+          side: BorderSide(color: const Color(0xffcbcfc8), width: 1),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -513,7 +547,7 @@ class _MassageCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 4),
                 Icon(
-                  selected ? Icons.check_circle : Icons.radio_button_unchecked,
+                  Icons.play_circle_outline,
                   color: const Color(0xff244d43),
                   size: 28,
                 ),

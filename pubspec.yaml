@@ -1,7 +1,7 @@
 name: masazo_laikmatis
 description: Lietuviškai kalbantis prieinamas masažo laikmatis.
 publish_to: none
-version: 1.1.0+2
+version: 1.2.0+3
 environment:
   sdk: '>=3.10.0 <4.0.0'
 dependencies:
